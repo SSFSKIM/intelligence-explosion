@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Intelligence Explosion</title>
+<meta name="description" content="An interactive briefing in four acts on the future of AI and the intelligence explosion.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-act="0">
+<canvas id="gl"></canvas>
+<div id="nogl"></div>
+<div id="stage"></div>
+
+<div id="hud">
+  <div id="hud-act"></div>
+  <div id="hud-cue"><span class="dot"></span><span class="txt">Click or press → to continue</span></div>
+  <div id="hud-nav"><button id="hud-prev" aria-label="Previous">←</button><span id="hud-count"></span><button id="hud-next" aria-label="Next">→</button></div>
+  <div id="hud-tools"><button id="btn-sound">Sound off</button><button id="btn-fs">Fullscreen</button><button id="btn-help">?</button></div>
+  <div id="hud-bar-wrap"><div id="hud-bar"></div><div id="hud-ticks"></div></div>
+</div>
+
+<div id="intro">
+  <div class="intro-in">
+    <div class="kicker">An interactive briefing · in four acts</div>
+    <div class="intro-title">The Intelligence Explosion</div>
+    <div class="intro-sub">About 25 minutes, at your own pace. Best in fullscreen, with sound.</div>
+    <div class="intro-opts">
+      <button class="opt on" data-k="sound"><span class="sw"></span>Sound</button>
+      <button class="opt on" data-k="fs"><span class="sw"></span>Fullscreen</button>
+    </div>
+    <button id="begin">Begin</button>
+    <div class="intro-keys"><kbd>→</kbd> or click to advance &nbsp;·&nbsp; <kbd>←</kbd> back &nbsp;·&nbsp; <kbd>?</kbd> help</div>
+  </div>
+</div>
+
+<div id="help"><table>
+  <tr><td><kbd>→</kbd> <kbd>space</kbd> click</td><td>Continue</td></tr>
+  <tr><td><kbd>←</kbd> click left edge</td><td>Back</td></tr>
+  <tr><td><kbd>F</kbd></td><td>Fullscreen</td></tr>
+  <tr><td><kbd>M</kbd></td><td>Sound on / off</td></tr>
+  <tr><td><kbd>B</kbd></td><td>Black screen</td></tr>
+  <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>First / last slide</td></tr>
+</table></div>
+<div id="blackout"></div>
+<div id="rotate">Rotate your device to landscape<br><br>(best on a laptop or larger screen)</div>
+
+<script src="js/landmask.js"></script>
+<script src="js/formations.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/data.js"></script>
+<script src="js/slides.js"></script>
+<script src="js/deck.js"></script>
+</body>
+</html>
