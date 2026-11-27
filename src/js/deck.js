@@ -23,10 +23,12 @@ addEventListener('resize', fit); fit();
 // ------------------------------------------------------------------ build
 function ctxFor(s){
   if (s._ctx) return s._ctx;
-  const c = s._ctx = { slide: s, el: s.el, U: window.Universe, F: window.Formations, S: window.Sound, fx: window.fx, timers: [], cancels: [],
+  const c = s._ctx = { slide: s, el: s.el, U: window.Universe, F: window.Formations, S: window.Sound, fx: window.fx, timers: [], cancels: [], simq: [],
     after(ms, fn){ const t = setTimeout(() => { if (SL[cur] === s) fn(); }, ms); this.timers.push(t); return t; },
     own(cancel){ if (cancel) this.cancels.push(cancel); return cancel; },
-    clear(){ this.timers.forEach(clearTimeout); this.timers = []; this.cancels.forEach(f => { try { f.cancel ? f.cancel() : f(); } catch (e) {} }); this.cancels = []; },
+    /** run fn once the particle simulation has advanced `sec` seconds (stays in step with the visuals on slow GPUs) */
+    sim(sec, fn){ const U = window.Universe; this.simq.push({ t: (U ? U.time : 0) + sec, fn }); },
+    clear(){ this.simq = []; this.timers.forEach(clearTimeout); this.timers = []; this.cancels.forEach(f => { try { f.cancel ? f.cancel() : f(); } catch (e) {} }); this.cancels = []; },
     morph(f, o = {}, m = {}){ morphTo(f, o, m); },
     set(p, instant){ window.Universe.set(p, instant); },
     get step(){ return step; } };
@@ -204,5 +206,7 @@ ready.then(() => { body.classList.add('fonts'); if (SHOT) setTimeout(begin, 50);
 
 // keep active slide hooks ticking
 let lt = performance.now();
-(function loop(now){ requestAnimationFrame(loop); const dt = Math.min(.05, (now - lt)/1000); lt = now; const s = SL[cur]; if (s && s.frame) s.frame(dt, now/1000, ctxFor(s)); })(lt);
+(function loop(now){ requestAnimationFrame(loop); const dt = Math.min(.05, (now - lt)/1000); lt = now; const s = SL[cur]; if (!s) return; const c = ctxFor(s);
+  if (c.simq.length && window.Universe){ const t = Universe.time; const due = c.simq.filter(q => q.t <= t); if (due.length){ c.simq = c.simq.filter(q => q.t > t); due.forEach(q => q.fn()); } }
+  if (s.frame) s.frame(dt, now/1000, c); })(lt);
 })();

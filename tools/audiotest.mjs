@@ -1,0 +1,12 @@
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({ executablePath: '/usr/local/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-gl=angle', '--autoplay-policy=no-user-gesture-required'] });
+const p = await b.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+await p.goto('http://localhost:8766/intelligence-explosion.html?q=low'); await p.waitForTimeout(1500);
+await p.click('#begin'); await p.waitForTimeout(3500);
+const m = async (label) => console.log(label, JSON.stringify(await p.evaluate(() => Sound.meter())));
+await m('drone/pad act0');
+await p.evaluate(() => Deck.go(1)); await p.waitForTimeout(1800); await m('title boom');
+await p.evaluate(() => Deck.go(14)); await p.waitForTimeout(1500); await m('loop pulse');
+await p.evaluate(() => Deck.go(25)); await p.waitForTimeout(3000); await m('act4');
+await p.keyboard.press('m'); await p.waitForTimeout(1500); await m('muted');
+console.log(errs.join('\n') || 'no errors'); await b.close();

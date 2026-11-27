@@ -32,14 +32,14 @@ S.init = function(){
   const verbOut = ctx.createGain(); verbOut.gain.value = .55; verb.connect(verbOut); verbOut.connect(master);
   // pad
   padF = ctx.createBiquadFilter(); padF.type = 'lowpass'; padF.frequency.value = BRIGHT[0]; padF.Q.value = .7;
-  padG = ctx.createGain(); padG.gain.value = .05; padF.connect(padG); padG.connect(bus); padG.connect(verbIn);
+  padG = ctx.createGain(); padG.gain.value = .065; padF.connect(padG); padG.connect(bus); padG.connect(verbIn);
   const lfo = ctx.createOscillator(); lfo.frequency.value = .07; const lfoG = ctx.createGain(); lfoG.gain.value = 180; lfo.connect(lfoG); lfoG.connect(padF.frequency); lfo.start();
   CHORDS[0].forEach((f, k) => { const g = ctx.createGain(); g.gain.value = k === 0 ? .5 : .32; g.connect(padF);
     const pair = [-6, 6].map(det => { const o = ctx.createOscillator(); o.type = k < 2 ? 'triangle' : 'sawtooth'; o.frequency.value = f; o.detune.value = det + (Math.random() - .5)*4; o.connect(g); o.start(); return o; });
     voices.push({ g, osc: pair }); });
   // drone
   droneF = ctx.createBiquadFilter(); droneF.type = 'lowpass'; droneF.frequency.value = 240;
-  droneG = ctx.createGain(); droneG.gain.value = .16; droneF.connect(droneG); droneG.connect(bus);
+  droneG = ctx.createGain(); droneG.gain.value = .18; droneF.connect(droneG); droneG.connect(bus);
   [[1, 'sine', 0], [1.0025, 'sine', 0], [2, 'triangle', 0]].forEach(([m, type]) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = ROOTS[0]*m; const g = ctx.createGain(); g.gain.value = m === 2 ? .18 : .5; o.connect(g); g.connect(droneF); o.start(); drones.push({ o, m }); });
   // shimmer: high partials that only appear in the late acts
   shimmerG = ctx.createGain(); shimmerG.gain.value = 0; shimmerG.connect(verbIn);
@@ -52,6 +52,8 @@ S.init = function(){
 S.start = function(){ S.init(); if (!ctx) return; ctx.resume(); S.on = true; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(.85, ctx.currentTime, 1.2); };
 S.stop = function(){ if (!ctx) return; S.on = false; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, .25); };
 S.toggle = () => (S.on ? S.stop() : S.start(), S.on);
+/** level meter for automated checks: returns { rms, peak } of the master output over one analyser frame */
+S.meter = () => { if (!S._an) { S._an = ctx.createAnalyser(); S._an.fftSize = 8192; master.connect(S._an); } const d = new Float32Array(S._an.fftSize); S._an.getFloatTimeDomainData(d); let r = 0, pk = 0; for (const v of d) { r += v*v; pk = Math.max(pk, Math.abs(v)); } return { rms: Math.sqrt(r/d.length), peak: pk }; };
 
 S.setAct = function(a){
   if (!S.ready) { S.act = a; return; }
@@ -59,7 +61,7 @@ S.setAct = function(a){
   CHORDS[a].forEach((f, k) => voices[k].osc.forEach(o => o.frequency.setTargetAtTime(f, t, 1.4)));
   drones.forEach(d => d.o.frequency.setTargetAtTime(ROOTS[a]*d.m, t, 1.8));
   padF.frequency.setTargetAtTime(BRIGHT[a], t, 2);
-  padG.gain.setTargetAtTime(.045 + a*.008, t, 2);
+  padG.gain.setTargetAtTime(.06 + a*.01, t, 2);
   droneF.frequency.setTargetAtTime(220 + a*70, t, 2);
   shimmerG.gain.setTargetAtTime(a >= 3 ? 1 : a === 2 ? .45 : 0, t, 3);
 };
@@ -76,10 +78,10 @@ S.whoosh = function(amt = 1, dur = 1.1){
 S.boom = function(){
   if (!S.on) return; const t = ctx.currentTime;
   const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(92, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.8);
-  const g = ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.9, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + 3.2);
+  const g = ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.6, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + 3.2);
   o.connect(g); g.connect(bus); g.connect(verbIn); o.start(t); o.stop(t + 3.3);
   const src = ctx.createBufferSource(); src.buffer = noise; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(120, t + 2);
-  const ng = ctx.createGain(); ng.gain.setValueAtTime(.35, t); ng.gain.exponentialRampToValueAtTime(.0001, t + 2.2);
+  const ng = ctx.createGain(); ng.gain.setValueAtTime(.24, t); ng.gain.exponentialRampToValueAtTime(.0001, t + 2.2);
   src.connect(f); f.connect(ng); ng.connect(bus); ng.connect(verbIn); src.start(t); src.stop(t + 2.3);
 };
 /** rising noise + pitch: the inhale before an impact */

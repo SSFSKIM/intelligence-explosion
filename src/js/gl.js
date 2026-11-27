@@ -112,7 +112,10 @@ void main(){
   vec3 col = texture(uPal, vec2(clamp(p.w, .003, .997), .5)).rgb;
   col += uSpeedGlow * min(v.w*.05, 1.) * vec3(1., .85, .7);
   float fl = 1. + uFlicker * sin(uTime*(1.5 + h*5.) + h*80.);
-  vCol = col * uBright * energy * max(fl, 0.) * (mv.z < -.05 ? 1. : 0.);
+  // particles that fly past the camera fade out instead of filling the screen with giant splats
+  float nearFade = smoothstep(.8, 4., depth);
+  vCol = col * uBright * energy * max(fl, 0.) * nearFade * (mv.z < -.05 ? 1. : 0.);
+  if (nearFade <= 0.) gl_PointSize = 0.;
 }`;
 const FS_PTS = HDR + `
 in vec3 vCol; out vec4 o;
@@ -330,12 +333,18 @@ U.flash = (amt = 1, decay = 2, col = [1, 1, 1]) => { flash = Math.max(flash, amt
 U.impulse = (amt, center = [0, 0, 0]) => { impulse = amt; impCenter = center; };
 U.warp = (amt) => { cur.warp = amt; tgt.warp = 0; };
 U.cur = cur; U.tgt = tgt; U.cam = cam;
+/** debug: median distance of particles from a point (reads the position texture back) */
+U.probe = (c = [0, 0, 0]) => { gl.bindFramebuffer(gl.FRAMEBUFFER, simFbo[ping]); gl.readBuffer(gl.COLOR_ATTACHMENT0);
+  const n = SIDE*16, buf = new Float32Array(n*4); gl.readPixels(0, 0, SIDE, 16, gl.RGBA, gl.FLOAT, buf);
+  const d = []; for (let i = 0; i < n; i++) d.push(Math.hypot(buf[i*4] - c[0], buf[i*4 + 1] - c[1], buf[i*4 + 2] - c[2]));
+  d.sort((a, b) => a - b); return { median: d[n >> 1], p90: d[Math.floor(n*.9)], time: U.time, k: cur.k }; };
 
 // ---------------------------------------------------------------------------------- frame loop
 let last = 0, fpsAcc = 0, fpsN = 0, slowStreak = 0;
 function frame(ms){
   requestAnimationFrame(frame);
   const now = ms/1000; let dt = last ? now - last : 1/60; last = now;
+  const rdt = Math.min(.25, dt); // wall-clock delta: flashes fade on real time even when the sim is throttled
   if (document.hidden) return;
   dt = Math.min(dt, 1/24);
   U.time += dt;
@@ -354,7 +363,7 @@ function frame(ms){
   cam.orbitPhase += cur.orbit*edt;
   const mr = 1 - Math.exp(-2*dt); mouseS[0] += (mouse[0] - mouseS[0])*mr; mouseS[1] += (mouse[1] - mouseS[1])*mr;
   sw.ph0 += sw.sp0*dt; sw.ph1 += sw.sp1*dt;
-  flash *= Math.exp(-flashDecay*edt);
+  flash *= Math.exp(-flashDecay*rdt);
   if (U.onFrame) U.onFrame(dt, U.time);
 
   // ---- simulate (screenshot mode may sub-step so slow software GL still reaches steady state)

@@ -47,20 +47,20 @@ add({ act: 0, label: 'Prologue · 1965', quietIn: true, steps: 3,
 add({ act: 0, label: 'The Intelligence Explosion', quietIn: true, cls: 'ember',
   html: `
   <div class="abs center" style="left:0;right:0;top:318px">
-    <div class="kicker r" data-d="2.9">An interactive briefing · in four acts</div>
-    <div class="t1 serif it r soft" data-d="2.35">The Intelligence</div>
-    <div class="t2-wrap"><div class="t2 r zoom" data-d="2.2">EXPLOSION</div></div>
-    <p class="lede r" data-d="3.2" style="margin:26px auto 0;width:1040px">What happens when minds can build better minds — and why the evidence says it has already begun.</p>
+    <div class="kicker r" data-d="3.7">An interactive briefing · in four acts</div>
+    <div class="t1 serif it r soft" data-d="3.1">The Intelligence</div>
+    <div class="t2-wrap"><div class="t2 r zoom" data-d="2.95">EXPLOSION</div></div>
+    <p class="lede r" data-d="4.0" style="margin:26px auto 0;width:1040px">What happens when minds can build better minds — and why the evidence says it has already begun.</p>
   </div>`,
-  scene: { f: 'point', o: { r: .05 }, pal: 'ember', m: { stagger: .25 }, set: { k: 7, damp: 4.5, bright: 1.1, eye: [0, 0, 19], bloom: 1.3, noise: .1 } },
+  scene: { f: 'point', o: { r: .05 }, pal: 'ember', m: { stagger: .25 }, set: { k: 9, damp: 5.5, bright: 1.1, eye: [0, 0, 19], bloom: 1.3, noise: .1 } },
   enter(el, c){
-    c.U.set({ k: 7, damp: 4.5 });
-    c.after(250, () => Sound.riser(1.35));
-    c.after(1650, () => {
-      c.U.flash(1, 1.6, [1, .93, .82]); c.U.impulse(34); Sound.boom();
+    c.U.set({ k: 9, damp: 5.5 });
+    c.sim(.9, () => Sound.riser(1.5));
+    c.sim(2.4, () => {
+      c.U.flash(1, 2.2, [1, .93, .82]); c.U.impulse(24); Sound.boom();
       c.morph('nova', {}, { stagger: .05 });
       c.U.set({ k: 1.1, damp: 1.4, orbit: .04, noise: .35, bright: 1.15, bloom: 1.35, eye: [0, 0, 19], speedGlow: .8 });
-      c.after(5000, () => c.U.set({ k: 2.4, damp: 2.4, speedGlow: .35 }));
+      c.sim(5, () => c.U.set({ k: 2.4, damp: 2.4, speedGlow: .35 }));
     });
   },
 });
