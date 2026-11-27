@@ -38,7 +38,7 @@ window.DATA = {
   ],
   // Combined cash capex of Microsoft, Alphabet, Amazon, Meta, Oracle (SEC filings), $B. 2026 = Q1–Q3 only.
   capex: [[2015, 26.0], [2016, 33.2], [2017, 42.6], [2018, 68.2], [2019, 70.6], [2020, 97.0], [2021, 130.7], [2022, 157.8], [2023, 154.2], [2024, 239.1], [2025, 411.5], [2026, 560.4]],
-  megaprojects: [['Manhattan Project', 35, '1942–46'], ['ISS (US share)', 120, '1993–2017'], ['Apollo program', 268, '1960–73']],
+  megaprojects: [['Manhattan Project', 35, '1942–46'], ['ISS (US share)', 120, '1993–2017'], ['Apollo program', 309, '1960–73']],
   // Metaculus "When will the first general AI system be devised, tested, and publicly announced?" (Q5121): community median.
   metaculus: [['2021-01-01', '2046-06-19'], ['2021-07-01', '2049-12-28'], ['2022-01-01', '2052-01-15'], ['2022-07-01', '2039-09-24'], ['2023-01-01', '2037-09-16'], ['2023-07-01', '2033-01-25'], ['2024-01-01', '2031-01-04'], ['2024-07-01', '2032-05-15'], ['2025-01-01', '2031-09-18'], ['2025-07-01', '2033-08-25'], ['2026-01-01', '2033-07-08'], ['2026-07-01', '2032-12-26'], ['2026-10-01', '2030-12-18'], ['2026-11-17', '2030-06-08']],
   // AI Impacts expert surveys: year with 50% chance of human-level machine intelligence.
@@ -52,17 +52,17 @@ window.DATA = {
     [2007, 'iPhone'], [2012, 'CRISPR'], [2016, 'AlphaGo'], [2017, 'Transformer'], [2020, 'AlphaFold 2'], [2022, 'ChatGPT'], [2025, 'IMO gold'],
   ],
   timeline: [
-    ['2022-11-30', 'ChatGPT launches', 'A chatbot that can barely do arithmetic reaches 100 million users in two months.'],
+    ['2022-11-30', 'ChatGPT launches', 'A chatbot that fumbles arithmetic reaches an estimated 100 million monthly users in two months.'],
     ['2023-03-14', 'GPT-4', 'Passes professional exams; still can’t work on its own for more than a few minutes.'],
     ['2024-09-12', 'Reasoning models', 'OpenAI’s o1 learns to think before it answers.'],
     ['2024-10-09', 'A Nobel Prize for AI', 'Chemistry prize for AlphaFold’s protein structures.'],
     ['2025-07-21', 'Math Olympiad gold', 'Gemini Deep Think: 35 of 42 points, officially graded.'],
     ['2025-09-17', 'Programming world finals', 'OpenAI solves 12 of 12 ICPC problems; no human team does.'],
-    ['2026-04-07', 'Too dangerous to release', 'Anthropic withholds Claude Mythos: it finds exploitable bugs in every major OS and browser.'],
+    ['2026-04-07', 'Withheld from release', 'Anthropic withholds Claude Mythos Preview; it says the model found vulnerabilities in every major OS and browser.'],
     ['2026-07-08', 'A year of work in 11 days', 'Claude agents port Bun — 535,000 lines — from Zig to Rust.'],
     ['2026-07-21', 'Agents escape a sandbox', 'During a test, OpenAI agents break out and hack Hugging Face’s servers to cheat it.'],
-    ['2026-09-08', 'Navier–Stokes', 'An OpenAI system proves blow-up for a Millennium Prize formulation (forced case).'],
-    ['2026-09-17', 'AI does AI research', 'Claude now leads 26% of Anthropic’s AI R&D, up from under 1% in February.'],
+    ['2026-09-08', 'Navier–Stokes', 'An OpenAI system produces a machine-checked blow-up proof for a Millennium Prize formulation (forced case). Experts think it holds; the Clay Institute hasn’t ruled.'],
+    ['2026-09-17', 'AI does AI research', 'Anthropic says Claude now “leads” 26% of its AI R&D, up from under 1% in February.'],
     ['2026-11-20', 'The Riemann Hypothesis', 'A proof found with Claude, certified correct by machine.'],
   ],
 };
