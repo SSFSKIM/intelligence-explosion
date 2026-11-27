@@ -34,7 +34,7 @@ body.nogl #nogl { display: block; }
 #stage { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; pointer-events: none; }
 .slide { position: absolute; inset: 0; display: none; pointer-events: none; }
 .slide.live { display: block; }
-.slide [data-ui] { pointer-events: auto; }
+.slide:not([inert]) [data-ui]:not([inert]) { pointer-events: auto; } /* deck.js marks hidden builds and non-current slides inert */
 
 /* ---------------------------------------------------------------- typography */
 .kicker { font-family: var(--mono); font-size: 17px; line-height: 1; letter-spacing: .32em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
@@ -91,11 +91,12 @@ svg text { font-family: var(--mono); fill: var(--ink3); font-size: 15px; letter-
 .axis line, .axis path { stroke: var(--ink4); stroke-width: 1; fill: none; }
 .gridl { stroke: var(--ink5); stroke-width: 1; }
 .draw { stroke-dasharray: 1 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--dur, 2.2s) var(--ease-io) var(--d, 0s); }
-.slide.active .draw:not([data-s]), .slide.active [data-s].on .draw, .slide.active .draw[data-s].on { stroke-dashoffset: 0; }
-.slide.active [data-s]:not(.on) .draw, .slide.active .draw[data-s]:not(.on) { transition-duration: .3s; transition-delay: 0s; }
+/* shown on an active slide unless the element or any enclosing step group hasn't been reached yet */
+.slide.active .draw { stroke-dashoffset: 0; }
+.slide.active [data-s]:not(.on) .draw, .slide.active .draw[data-s]:not(.on) { stroke-dashoffset: 1; transition-duration: .3s; transition-delay: 0s; }
 .pop { opacity: 0; transform: scale(.2); transform-box: fill-box; transform-origin: center; transition: opacity .6s var(--ease) var(--d, 0s), transform .9s var(--ease) var(--d, 0s); }
-.slide.active .pop:not([data-s]), .slide.active [data-s].on .pop, .slide.active .pop[data-s].on { opacity: 1; transform: none; }
-.slide.active [data-s]:not(.on) .pop, .slide.active .pop[data-s]:not(.on) { transition-delay: 0s; transition-duration: .3s; }
+.slide.active .pop { opacity: 1; transform: none; }
+.slide.active [data-s]:not(.on) .pop, .slide.active .pop[data-s]:not(.on) { opacity: 0; transform: scale(.2); transition-delay: 0s; transition-duration: .3s; }
 .lineglow { filter: drop-shadow(0 0 6px var(--accent)) drop-shadow(0 0 18px color-mix(in srgb, var(--accent) 50%, transparent)); }
 .dotglow { filter: drop-shadow(0 0 5px var(--accent)); }
 
@@ -191,8 +192,8 @@ body.idle #hud { opacity: .35; }
 
 .bar-r { fill: var(--accent); opacity: .82; transform: scaleY(0); transform-box: fill-box; transform-origin: 50% 100%; transition: transform 1.2s var(--ease) var(--d, 0s); }
 .bar-r.hot { fill: var(--accent2); opacity: 1; filter: drop-shadow(0 0 12px var(--accent)); }
-.slide.active .bar-r, .slide.active [data-s].on .bar-r { transform: none; }
-.slide.active [data-s]:not(.on) .bar-r { transform: scaleY(0); transition-delay: 0s; transition-duration: .3s; }
+.slide.active .bar-r { transform: none; }
+.slide.active [data-s]:not(.on) .bar-r, .slide.active .bar-r[data-s]:not(.on) { transform: scaleY(0); transition-delay: 0s; transition-duration: .3s; }
 
 .slider-row { display: flex; align-items: center; gap: 18px; margin-top: 12px; }
 .slider-row.big { font-size: 30px; gap: 22px; margin-top: 26px; }

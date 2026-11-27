@@ -4,8 +4,8 @@
    filtered-noise whoosh; the title gets an impact; the loop slide gets an accelerating pulse. */
 (() => {
 'use strict';
-const S = (window.Sound = { on: false, ready: false, act: 0 });
-let ctx, master, bus, verb, verbIn, padF, padG, droneG, droneF, shimmerG, noise, pulseTimer = null;
+const S = (window.Sound = { on: false, ready: false, act: 0, lvl: 1 });
+let ctx, master, score, bus, verb, verbIn, padF, padG, droneG, droneF, shimmerG, noise, pulseTimer = null;
 const voices = [], drones = [];
 const CHORDS = [
   [110.00, 164.81, 220.00, 261.63, 329.63],   // A minor
@@ -27,9 +27,11 @@ S.init = function(){
   master = ctx.createGain(); master.gain.value = 0;
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = .02; comp.release.value = .4;
   master.connect(comp); comp.connect(ctx.destination);
-  bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master);
+  // score level (Sound.level) sits after the dry bus and the reverb return, so a fade takes both
+  score = ctx.createGain(); score.gain.value = S.lvl; score.connect(master);
+  bus = ctx.createGain(); bus.gain.value = 1; bus.connect(score);
   verb = ctx.createConvolver(); verb.buffer = impulse(); verbIn = ctx.createGain(); verbIn.gain.value = .9; verbIn.connect(verb);
-  const verbOut = ctx.createGain(); verbOut.gain.value = .55; verb.connect(verbOut); verbOut.connect(master);
+  const verbOut = ctx.createGain(); verbOut.gain.value = .55; verb.connect(verbOut); verbOut.connect(score);
   // pad
   padF = ctx.createBiquadFilter(); padF.type = 'lowpass'; padF.frequency.value = BRIGHT[0]; padF.Q.value = .7;
   padG = ctx.createGain(); padG.gain.value = .065; padF.connect(padG); padG.connect(bus); padG.connect(verbIn);
@@ -65,8 +67,8 @@ S.setAct = function(a){
   droneF.frequency.setTargetAtTime(220 + a*70, t, 2);
   shimmerG.gain.setTargetAtTime(a >= 3 ? 1 : a === 2 ? .45 : 0, t, 3);
 };
-/** fade the whole score (0..1) — e.g. near-silence for the finale */
-S.level = (v, tc = 1.5) => { if (!S.ready) return; bus.gain.setTargetAtTime(v, ctx.currentTime, tc); shimmerG.gain.setTargetAtTime(v*(S.act >= 3 ? 1 : 0), ctx.currentTime, tc); };
+/** fade the whole score (0..1) — e.g. near-silence for the finale; remembered until the audio graph exists */
+S.level = (v, tc = 1.5) => { S.lvl = v; if (!S.ready) return; score.gain.setTargetAtTime(v, ctx.currentTime, tc); };
 
 S.whoosh = function(amt = 1, dur = 1.1){
   if (!S.on) return; const t = ctx.currentTime;

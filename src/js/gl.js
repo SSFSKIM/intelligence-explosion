@@ -9,9 +9,9 @@
 const qs = new URLSearchParams(location.search);
 const SIDES = { low: 256, med: 384, high: 512 };
 
-const U = (window.Universe = { ok: false, N: 0, time: 0, fps: 60 });
+const U = (window.Universe = { ok: false, N: 0, time: 0, fps: 60, get active(){ return SIDE*drawRows || 0; } });
 
-let gl, cv, SIDE, N, drawRows;
+let gl, cv, SIDE, N, drawRows, lost = false, lastTarget = null;
 let P = {}; // programs
 let posTex = [], velTex = [], simFbo = [], ping = 0;
 let tgtTex, prevTex, palTex;
@@ -263,11 +263,28 @@ U.init = function(canvas){
   const q = qs.get('q') || (matchMedia('(max-width: 900px)').matches ? 'low' : 'high');
   SIDE = SIDES[q] || 512; N = SIDE*SIDE; drawRows = SIDE;
   U.N = N; U.SIDE = SIDE;
+  lastTarget = (window.Formations && Formations.make('dust', N)) || new Float32Array(N*4);
+  try { build(); } catch (e) { console.warn('WebGL setup failed:', e); gl = null; return false; }
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => { mouse[0] = e.clientX/innerWidth*2 - 1; mouse[1] = e.clientY/innerHeight*2 - 1; }, { passive: true });
+  // a lost context (GPU switch, driver reset) pauses rendering behind the text-only backdrop; on restore every
+  // GPU resource is rebuilt and the current formation, palette and parameters (all kept on the CPU) carry on
+  cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; document.body.classList.add('nogl'); });
+  cv.addEventListener('webglcontextrestored', () => {
+    lost = false;
+    try { build(); document.body.classList.remove('nogl'); } catch (e) { lost = true; console.warn('WebGL restore failed:', e); }
+  });
+  U.ok = true;
+  requestAnimationFrame(frame);
+  return true;
+};
 
+/** create every GPU resource; particles start at the latest target formation */
+function build(){
+  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('EXT_color_buffer_float unavailable');
   P.sim = prog(VS_QUAD, FS_SIM); P.pts = prog(VS_PTS, FS_PTS); P.down = prog(VS_QUAD, FS_DOWN); P.up = prog(VS_QUAD, FS_UP); P.comp = prog(VS_QUAD, FS_COMP);
   vao = gl.createVertexArray();
-
-  const init = (window.Formations && Formations.make('dust', N)) || new Float32Array(N*4);
+  const init = lastTarget; ping = 0;
   for (let i = 0; i < 2; i++){
     posTex[i] = tex(SIDE, SIDE, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, init);
     velTex[i] = tex(SIDE, SIDE, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, null);
@@ -277,15 +294,11 @@ U.init = function(canvas){
   prevTex = tex(SIDE, SIDE, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, init);
   palTex = tex(256, 1, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, null);
   writePalette();
-  resize();
-  addEventListener('resize', resize);
-  addEventListener('pointermove', e => { mouse[0] = e.clientX/innerWidth*2 - 1; mouse[1] = e.clientY/innerHeight*2 - 1; }, { passive: true });
-  U.ok = true;
-  requestAnimationFrame(frame);
-  return true;
-};
+  sceneTex = null; W = H = 0; resize();
+}
 
 function resize(){
+  if (lost) return;
   const maxDpr = parseFloat(qs.get('dpr') || '1.5');
   DPR = Math.min(devicePixelRatio || 1, maxDpr) * (U.resScale || 1);
   const w = Math.max(2, Math.round(innerWidth*DPR)), h = Math.max(2, Math.round(innerHeight*DPR));
@@ -302,9 +315,12 @@ function resize(){
 /** Morph to a new formation. data: Float32Array(N*4) of x,y,z,heat. */
 U.setTarget = function(data, o = {}){
   if (!U.ok) return;
-  const t = prevTex; prevTex = tgtTex; tgtTex = t;
-  gl.bindTexture(gl.TEXTURE_2D, tgtTex);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RGBA, gl.FLOAT, data);
+  lastTarget = data;
+  if (!lost) {
+    const t = prevTex; prevTex = tgtTex; tgtTex = t;
+    gl.bindTexture(gl.TEXTURE_2D, tgtTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RGBA, gl.FLOAT, data);
+  }
   morphStart = U.time; stagger = o.stagger ?? .9; sweep = o.sweep ?? 0; sweepDir = o.sweepDir || [1/12, 0, 0];
   // the outgoing formation keeps its swirl; the incoming one starts at its canonical orientation
   sw.ph0 = sw.ph1; sw.d0 = sw.d1; sw.sp0 = sw.sp1;
@@ -327,14 +343,14 @@ U.palette = function(name, dur = 1.6){
   // freeze the currently-blended palette as the new start
   const mid = palFrom.map((s, k) => s.map((v, c) => v + (palTo[k][c] - v)*palT));
   palFrom = mid; palTo = to; palT = dur ? 0 : 1; palAnim = dur ? { t0: U.time, dur } : null;
-  if (gl) writePalette();
+  if (gl && !lost) writePalette();
 };
 U.flash = (amt = 1, decay = 2, col = [1, 1, 1]) => { flash = Math.max(flash, amt); flashDecay = decay; flashCol = col; };
 U.impulse = (amt, center = [0, 0, 0]) => { impulse = amt; impCenter = center; };
 U.warp = (amt) => { cur.warp = amt; tgt.warp = 0; };
 U.cur = cur; U.tgt = tgt; U.cam = cam;
 /** debug: median distance of particles from a point (reads the position texture back) */
-U.probe = (c = [0, 0, 0]) => { gl.bindFramebuffer(gl.FRAMEBUFFER, simFbo[ping]); gl.readBuffer(gl.COLOR_ATTACHMENT0);
+U.probe = (c = [0, 0, 0]) => { if (lost) return null; gl.bindFramebuffer(gl.FRAMEBUFFER, simFbo[ping]); gl.readBuffer(gl.COLOR_ATTACHMENT0);
   const n = SIDE*16, buf = new Float32Array(n*4); gl.readPixels(0, 0, SIDE, 16, gl.RGBA, gl.FLOAT, buf);
   const d = []; for (let i = 0; i < n; i++) d.push(Math.hypot(buf[i*4] - c[0], buf[i*4 + 1] - c[1], buf[i*4 + 2] - c[2]));
   d.sort((a, b) => a - b); return { median: d[n >> 1], p90: d[Math.floor(n*.9)], time: U.time, k: cur.k }; };
@@ -356,21 +372,25 @@ function frame(ms){
       else if ((U.resScale || 1) > .6) { U.resScale = (U.resScale || 1)*.8; W = 0; resize(); } } }
     else slowStreak = 0; }
   const edt = dt*SUBSTEPS; // easing time (screenshot sub-stepping advances everything together)
-  if (palAnim) { palT = Math.min(1, (U.time - palAnim.t0)/palAnim.dur); palT = palT*palT*(3 - 2*palT); writePalette(); if (palT >= 1) palAnim = null; }
+  if (palAnim) { palT = Math.min(1, (U.time - palAnim.t0)/palAnim.dur); palT = palT*palT*(3 - 2*palT); if (!lost) writePalette(); if (palT >= 1) palAnim = null; }
   for (const k in tgt) { const r = rate[k] || 2.2; cur[k] += (tgt[k] - cur[k])*(1 - Math.exp(-r*edt)); }
   const cr = 1 - Math.exp(-cam.camRate*edt);
   for (let i = 0; i < 3; i++){ cam.eye[i] += (cam.eyeT[i] - cam.eye[i])*cr; cam.at[i] += (cam.atT[i] - cam.at[i])*cr; }
   cam.orbitPhase += cur.orbit*edt;
+  // a scene that doesn't orbit is framed head-on: ease back to the nearest full turn
+  if (tgt.orbit === 0) { const home = Math.round(cam.orbitPhase/(2*Math.PI))*2*Math.PI; cam.orbitPhase += (home - cam.orbitPhase)*cr; }
   const mr = 1 - Math.exp(-2*dt); mouseS[0] += (mouse[0] - mouseS[0])*mr; mouseS[1] += (mouse[1] - mouseS[1])*mr;
   sw.ph0 += sw.sp0*dt; sw.ph1 += sw.sp1*dt;
   flash *= Math.exp(-flashDecay*rdt);
   if (U.onFrame) U.onFrame(dt, U.time);
 
+  if (lost) return; // simulation time and easing keep running on the CPU, so slide choreography carries on
   // ---- simulate (screenshot mode may sub-step so slow software GL still reaches steady state)
   for (let sub = 0; sub < SUBSTEPS; sub++) simulate(dt);
   renderFrame();
 }
-const SUBSTEPS = Math.max(1, +(qs.get('sub') || 1));
+// screenshot-only: sub-steps per frame, a bounded positive integer
+const SUBSTEPS = qs.has('shot') ? Math.min(30, Math.max(1, parseInt(qs.get('sub'), 10) || 1)) : 1;
 function simulate(dt){
   if (SUBSTEPS > 1) { U.time += dt; sw.ph0 += sw.sp0*dt; sw.ph1 += sw.sp1*dt; }
   const src = ping, dst = 1 - ping;

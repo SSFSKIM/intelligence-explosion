@@ -44,7 +44,7 @@ body.nogl #nogl { display: block; }
 #stage { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; pointer-events: none; }
 .slide { position: absolute; inset: 0; display: none; pointer-events: none; }
 .slide.live { display: block; }
-.slide [data-ui] { pointer-events: auto; }
+.slide:not([inert]) [data-ui]:not([inert]) { pointer-events: auto; } /* deck.js marks hidden builds and non-current slides inert */
 
 /* ---------------------------------------------------------------- typography */
 .kicker { font-family: var(--mono); font-size: 17px; line-height: 1; letter-spacing: .32em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
@@ -101,11 +101,12 @@ svg text { font-family: var(--mono); fill: var(--ink3); font-size: 15px; letter-
 .axis line, .axis path { stroke: var(--ink4); stroke-width: 1; fill: none; }
 .gridl { stroke: var(--ink5); stroke-width: 1; }
 .draw { stroke-dasharray: 1 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--dur, 2.2s) var(--ease-io) var(--d, 0s); }
-.slide.active .draw:not([data-s]), .slide.active [data-s].on .draw, .slide.active .draw[data-s].on { stroke-dashoffset: 0; }
-.slide.active [data-s]:not(.on) .draw, .slide.active .draw[data-s]:not(.on) { transition-duration: .3s; transition-delay: 0s; }
+/* shown on an active slide unless the element or any enclosing step group hasn't been reached yet */
+.slide.active .draw { stroke-dashoffset: 0; }
+.slide.active [data-s]:not(.on) .draw, .slide.active .draw[data-s]:not(.on) { stroke-dashoffset: 1; transition-duration: .3s; transition-delay: 0s; }
 .pop { opacity: 0; transform: scale(.2); transform-box: fill-box; transform-origin: center; transition: opacity .6s var(--ease) var(--d, 0s), transform .9s var(--ease) var(--d, 0s); }
-.slide.active .pop:not([data-s]), .slide.active [data-s].on .pop, .slide.active .pop[data-s].on { opacity: 1; transform: none; }
-.slide.active [data-s]:not(.on) .pop, .slide.active .pop[data-s]:not(.on) { transition-delay: 0s; transition-duration: .3s; }
+.slide.active .pop { opacity: 1; transform: none; }
+.slide.active [data-s]:not(.on) .pop, .slide.active .pop[data-s]:not(.on) { opacity: 0; transform: scale(.2); transition-delay: 0s; transition-duration: .3s; }
 .lineglow { filter: drop-shadow(0 0 6px var(--accent)) drop-shadow(0 0 18px color-mix(in srgb, var(--accent) 50%, transparent)); }
 .dotglow { filter: drop-shadow(0 0 5px var(--accent)); }
 
@@ -201,8 +202,8 @@ body.idle #hud { opacity: .35; }
 
 .bar-r { fill: var(--accent); opacity: .82; transform: scaleY(0); transform-box: fill-box; transform-origin: 50% 100%; transition: transform 1.2s var(--ease) var(--d, 0s); }
 .bar-r.hot { fill: var(--accent2); opacity: 1; filter: drop-shadow(0 0 12px var(--accent)); }
-.slide.active .bar-r, .slide.active [data-s].on .bar-r { transform: none; }
-.slide.active [data-s]:not(.on) .bar-r { transform: scaleY(0); transition-delay: 0s; transition-duration: .3s; }
+.slide.active .bar-r { transform: none; }
+.slide.active [data-s]:not(.on) .bar-r, .slide.active .bar-r[data-s]:not(.on) { transform: scaleY(0); transition-delay: 0s; transition-duration: .3s; }
 
 .slider-row { display: flex; align-items: center; gap: 18px; margin-top: 12px; }
 .slider-row.big { font-size: 30px; gap: 22px; margin-top: 26px; }
@@ -741,9 +742,9 @@ window.Formations = { make, F };
 const qs = new URLSearchParams(location.search);
 const SIDES = { low: 256, med: 384, high: 512 };
 
-const U = (window.Universe = { ok: false, N: 0, time: 0, fps: 60 });
+const U = (window.Universe = { ok: false, N: 0, time: 0, fps: 60, get active(){ return SIDE*drawRows || 0; } });
 
-let gl, cv, SIDE, N, drawRows;
+let gl, cv, SIDE, N, drawRows, lost = false, lastTarget = null;
 let P = {}; // programs
 let posTex = [], velTex = [], simFbo = [], ping = 0;
 let tgtTex, prevTex, palTex;
@@ -995,11 +996,28 @@ U.init = function(canvas){
   const q = qs.get('q') || (matchMedia('(max-width: 900px)').matches ? 'low' : 'high');
   SIDE = SIDES[q] || 512; N = SIDE*SIDE; drawRows = SIDE;
   U.N = N; U.SIDE = SIDE;
+  lastTarget = (window.Formations && Formations.make('dust', N)) || new Float32Array(N*4);
+  try { build(); } catch (e) { console.warn('WebGL setup failed:', e); gl = null; return false; }
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => { mouse[0] = e.clientX/innerWidth*2 - 1; mouse[1] = e.clientY/innerHeight*2 - 1; }, { passive: true });
+  // a lost context (GPU switch, driver reset) pauses rendering behind the text-only backdrop; on restore every
+  // GPU resource is rebuilt and the current formation, palette and parameters (all kept on the CPU) carry on
+  cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; document.body.classList.add('nogl'); });
+  cv.addEventListener('webglcontextrestored', () => {
+    lost = false;
+    try { build(); document.body.classList.remove('nogl'); } catch (e) { lost = true; console.warn('WebGL restore failed:', e); }
+  });
+  U.ok = true;
+  requestAnimationFrame(frame);
+  return true;
+};
 
+/** create every GPU resource; particles start at the latest target formation */
+function build(){
+  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('EXT_color_buffer_float unavailable');
   P.sim = prog(VS_QUAD, FS_SIM); P.pts = prog(VS_PTS, FS_PTS); P.down = prog(VS_QUAD, FS_DOWN); P.up = prog(VS_QUAD, FS_UP); P.comp = prog(VS_QUAD, FS_COMP);
   vao = gl.createVertexArray();
-
-  const init = (window.Formations && Formations.make('dust', N)) || new Float32Array(N*4);
+  const init = lastTarget; ping = 0;
   for (let i = 0; i < 2; i++){
     posTex[i] = tex(SIDE, SIDE, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, init);
     velTex[i] = tex(SIDE, SIDE, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, null);
@@ -1009,15 +1027,11 @@ U.init = function(canvas){
   prevTex = tex(SIDE, SIDE, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, init);
   palTex = tex(256, 1, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, null);
   writePalette();
-  resize();
-  addEventListener('resize', resize);
-  addEventListener('pointermove', e => { mouse[0] = e.clientX/innerWidth*2 - 1; mouse[1] = e.clientY/innerHeight*2 - 1; }, { passive: true });
-  U.ok = true;
-  requestAnimationFrame(frame);
-  return true;
-};
+  sceneTex = null; W = H = 0; resize();
+}
 
 function resize(){
+  if (lost) return;
   const maxDpr = parseFloat(qs.get('dpr') || '1.5');
   DPR = Math.min(devicePixelRatio || 1, maxDpr) * (U.resScale || 1);
   const w = Math.max(2, Math.round(innerWidth*DPR)), h = Math.max(2, Math.round(innerHeight*DPR));
@@ -1034,9 +1048,12 @@ function resize(){
 /** Morph to a new formation. data: Float32Array(N*4) of x,y,z,heat. */
 U.setTarget = function(data, o = {}){
   if (!U.ok) return;
-  const t = prevTex; prevTex = tgtTex; tgtTex = t;
-  gl.bindTexture(gl.TEXTURE_2D, tgtTex);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RGBA, gl.FLOAT, data);
+  lastTarget = data;
+  if (!lost) {
+    const t = prevTex; prevTex = tgtTex; tgtTex = t;
+    gl.bindTexture(gl.TEXTURE_2D, tgtTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RGBA, gl.FLOAT, data);
+  }
   morphStart = U.time; stagger = o.stagger ?? .9; sweep = o.sweep ?? 0; sweepDir = o.sweepDir || [1/12, 0, 0];
   // the outgoing formation keeps its swirl; the incoming one starts at its canonical orientation
   sw.ph0 = sw.ph1; sw.d0 = sw.d1; sw.sp0 = sw.sp1;
@@ -1059,14 +1076,14 @@ U.palette = function(name, dur = 1.6){
   // freeze the currently-blended palette as the new start
   const mid = palFrom.map((s, k) => s.map((v, c) => v + (palTo[k][c] - v)*palT));
   palFrom = mid; palTo = to; palT = dur ? 0 : 1; palAnim = dur ? { t0: U.time, dur } : null;
-  if (gl) writePalette();
+  if (gl && !lost) writePalette();
 };
 U.flash = (amt = 1, decay = 2, col = [1, 1, 1]) => { flash = Math.max(flash, amt); flashDecay = decay; flashCol = col; };
 U.impulse = (amt, center = [0, 0, 0]) => { impulse = amt; impCenter = center; };
 U.warp = (amt) => { cur.warp = amt; tgt.warp = 0; };
 U.cur = cur; U.tgt = tgt; U.cam = cam;
 /** debug: median distance of particles from a point (reads the position texture back) */
-U.probe = (c = [0, 0, 0]) => { gl.bindFramebuffer(gl.FRAMEBUFFER, simFbo[ping]); gl.readBuffer(gl.COLOR_ATTACHMENT0);
+U.probe = (c = [0, 0, 0]) => { if (lost) return null; gl.bindFramebuffer(gl.FRAMEBUFFER, simFbo[ping]); gl.readBuffer(gl.COLOR_ATTACHMENT0);
   const n = SIDE*16, buf = new Float32Array(n*4); gl.readPixels(0, 0, SIDE, 16, gl.RGBA, gl.FLOAT, buf);
   const d = []; for (let i = 0; i < n; i++) d.push(Math.hypot(buf[i*4] - c[0], buf[i*4 + 1] - c[1], buf[i*4 + 2] - c[2]));
   d.sort((a, b) => a - b); return { median: d[n >> 1], p90: d[Math.floor(n*.9)], time: U.time, k: cur.k }; };
@@ -1088,21 +1105,25 @@ function frame(ms){
       else if ((U.resScale || 1) > .6) { U.resScale = (U.resScale || 1)*.8; W = 0; resize(); } } }
     else slowStreak = 0; }
   const edt = dt*SUBSTEPS; // easing time (screenshot sub-stepping advances everything together)
-  if (palAnim) { palT = Math.min(1, (U.time - palAnim.t0)/palAnim.dur); palT = palT*palT*(3 - 2*palT); writePalette(); if (palT >= 1) palAnim = null; }
+  if (palAnim) { palT = Math.min(1, (U.time - palAnim.t0)/palAnim.dur); palT = palT*palT*(3 - 2*palT); if (!lost) writePalette(); if (palT >= 1) palAnim = null; }
   for (const k in tgt) { const r = rate[k] || 2.2; cur[k] += (tgt[k] - cur[k])*(1 - Math.exp(-r*edt)); }
   const cr = 1 - Math.exp(-cam.camRate*edt);
   for (let i = 0; i < 3; i++){ cam.eye[i] += (cam.eyeT[i] - cam.eye[i])*cr; cam.at[i] += (cam.atT[i] - cam.at[i])*cr; }
   cam.orbitPhase += cur.orbit*edt;
+  // a scene that doesn't orbit is framed head-on: ease back to the nearest full turn
+  if (tgt.orbit === 0) { const home = Math.round(cam.orbitPhase/(2*Math.PI))*2*Math.PI; cam.orbitPhase += (home - cam.orbitPhase)*cr; }
   const mr = 1 - Math.exp(-2*dt); mouseS[0] += (mouse[0] - mouseS[0])*mr; mouseS[1] += (mouse[1] - mouseS[1])*mr;
   sw.ph0 += sw.sp0*dt; sw.ph1 += sw.sp1*dt;
   flash *= Math.exp(-flashDecay*rdt);
   if (U.onFrame) U.onFrame(dt, U.time);
 
+  if (lost) return; // simulation time and easing keep running on the CPU, so slide choreography carries on
   // ---- simulate (screenshot mode may sub-step so slow software GL still reaches steady state)
   for (let sub = 0; sub < SUBSTEPS; sub++) simulate(dt);
   renderFrame();
 }
-const SUBSTEPS = Math.max(1, +(qs.get('sub') || 1));
+// screenshot-only: sub-steps per frame, a bounded positive integer
+const SUBSTEPS = qs.has('shot') ? Math.min(30, Math.max(1, parseInt(qs.get('sub'), 10) || 1)) : 1;
 function simulate(dt){
   if (SUBSTEPS > 1) { U.time += dt; sw.ph0 += sw.sp0*dt; sw.ph1 += sw.sp1*dt; }
   const src = ping, dst = 1 - ping;
@@ -1186,8 +1207,8 @@ function renderFrame(){
    filtered-noise whoosh; the title gets an impact; the loop slide gets an accelerating pulse. */
 (() => {
 'use strict';
-const S = (window.Sound = { on: false, ready: false, act: 0 });
-let ctx, master, bus, verb, verbIn, padF, padG, droneG, droneF, shimmerG, noise, pulseTimer = null;
+const S = (window.Sound = { on: false, ready: false, act: 0, lvl: 1 });
+let ctx, master, score, bus, verb, verbIn, padF, padG, droneG, droneF, shimmerG, noise, pulseTimer = null;
 const voices = [], drones = [];
 const CHORDS = [
   [110.00, 164.81, 220.00, 261.63, 329.63],   // A minor
@@ -1209,9 +1230,11 @@ S.init = function(){
   master = ctx.createGain(); master.gain.value = 0;
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = .02; comp.release.value = .4;
   master.connect(comp); comp.connect(ctx.destination);
-  bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master);
+  // score level (Sound.level) sits after the dry bus and the reverb return, so a fade takes both
+  score = ctx.createGain(); score.gain.value = S.lvl; score.connect(master);
+  bus = ctx.createGain(); bus.gain.value = 1; bus.connect(score);
   verb = ctx.createConvolver(); verb.buffer = impulse(); verbIn = ctx.createGain(); verbIn.gain.value = .9; verbIn.connect(verb);
-  const verbOut = ctx.createGain(); verbOut.gain.value = .55; verb.connect(verbOut); verbOut.connect(master);
+  const verbOut = ctx.createGain(); verbOut.gain.value = .55; verb.connect(verbOut); verbOut.connect(score);
   // pad
   padF = ctx.createBiquadFilter(); padF.type = 'lowpass'; padF.frequency.value = BRIGHT[0]; padF.Q.value = .7;
   padG = ctx.createGain(); padG.gain.value = .065; padF.connect(padG); padG.connect(bus); padG.connect(verbIn);
@@ -1247,8 +1270,8 @@ S.setAct = function(a){
   droneF.frequency.setTargetAtTime(220 + a*70, t, 2);
   shimmerG.gain.setTargetAtTime(a >= 3 ? 1 : a === 2 ? .45 : 0, t, 3);
 };
-/** fade the whole score (0..1) — e.g. near-silence for the finale */
-S.level = (v, tc = 1.5) => { if (!S.ready) return; bus.gain.setTargetAtTime(v, ctx.currentTime, tc); shimmerG.gain.setTargetAtTime(v*(S.act >= 3 ? 1 : 0), ctx.currentTime, tc); };
+/** fade the whole score (0..1) — e.g. near-silence for the finale; remembered until the audio graph exists */
+S.level = (v, tc = 1.5) => { S.lvl = v; if (!S.ready) return; score.gain.setTargetAtTime(v, ctx.currentTime, tc); };
 
 S.whoosh = function(amt = 1, dur = 1.1){
   if (!S.on) return; const t = ctx.currentTime;
@@ -1459,7 +1482,7 @@ window.DATA = {
 };
 
 </script>
-<script>window.META = {"loc":2311,"hours":"68 min","built":"2026-11-27T23:38:51.721Z"};</script>
+<script>window.META = {"loc":2358,"hours":"79 min","built":"2026-11-27T23:50:26.264Z"};</script>
 <script>
 /* The briefing: 32 slides in a prologue and four acts.
    Each slide: { act, label?, html, scene (object | array per step | fn(step)), steps?, init, enter, onStep, leave, frame }.
@@ -1496,6 +1519,7 @@ add({ act: 0, label: 'Prologue · 1965', quietIn: true, steps: 3,
     ? { f: 'text', o: { text: '1965', font: 'italic 400 420px "Instrument Serif"', px: 420, width: 15, heat: .5, heatJitter: .5, halo: .2, depth: .6 }, m: { stagger: 2.5 }, set: { bright: .8, eye: [0, 0, 15], nebula: .2, orbit: 0, noise: .35 } }
     : { f: 'dust', m: { stagger: 1.5, tang: 1 }, set: { bright: .55, eye: [0, 0, 16], nebula: .25, tang: .6 } },
   init(el){ this.parts = ['.qa', '.qb', '.qc'].map(q => el.querySelector(q)); this.parts.forEach(p => fx.prepType(p)); },
+  enter(){ this.parts.forEach(p => { if (p._t) p._t.cancel(); fx.prepType(p).forEach(ch => ch.classList.remove('on')); }); },
   onStep(n, el, c, fwd){
     this.parts.forEach((p, i) => {
       const k = i + 1; if (p._t) p._t.cancel();
@@ -1546,15 +1570,16 @@ add({ act: 1, steps: 2,
   </div>
   <div class="abs r" data-s="2" style="left:140px;top:860px;width:1180px"><p class="lede" style="color:var(--ink)">Every instinct you have about the future was trained on the left column. <span class="hl">Everything in this briefing lives in the right one.</span></p></div>`,
   scene: { f: 'curve', o: { grid: false }, set: { bright: .34, eye: [0, -1, 24], shiftX: .42, shiftY: -.5, nebula: .3 } },
-  enter(el){ this.racing = false; this.reset(el); },
-  leave(){ this.racing = false; },
+  enter(el){ this.stop(); this.reset(el); },
+  leave(){ this.stop(); },
+  stop(){ this.racing = false; this.run = (this.run || 0) + 1; }, // any scheduled tick from an older run becomes a no-op
   reset(el){ el.querySelector('#lin-v').textContent = '0 m'; el.querySelector('#exp-v').textContent = '0 m'; el.querySelector('#race-n').textContent = '0';
     el.querySelector('#lin-b').style.width = '0%'; el.querySelector('#exp-b').style.width = '0%'; this.k = 0; },
   onStep(n, el, c, fwd){
     if (n === 1 && fwd) {
-      this.reset(el); let k = 0;
+      this.stop(); this.reset(el); let k = 0; const run = this.run;
       const fmt = m => m < 1000 ? fx.commas(m) + ' m' : fx.commas(Math.round(m/1000)) + ' km';
-      const tick = () => { k++; const lin = k, exp = Math.pow(2, k - 1)*1; // first step 1 m, then doubling
+      const tick = () => { if (this.run !== run) return; k++; const lin = k, exp = Math.pow(2, k - 1)*1; // first step 1 m, then doubling
         const expTot = Math.pow(2, k) - 1; // total distance after k doubling steps
         el.querySelector('#lin-v').textContent = fmt(lin); el.querySelector('#exp-v').textContent = fmt(expTot); el.querySelector('#race-n').textContent = k;
         const mx = Math.max(lin, expTot); el.querySelector('#lin-b').style.width = (lin/mx*100) + '%'; el.querySelector('#exp-b').style.width = (expTot/mx*100) + '%';
@@ -1562,7 +1587,7 @@ add({ act: 1, steps: 2,
         if (k < 30) c.after(Math.max(70, 260 - k*7), tick); else this.racing = false; };
       this.racing = true; c.after(300, tick);
     } else if (n >= 1 && !this.racing) { el.querySelector('#lin-v').textContent = '30 m'; el.querySelector('#exp-v').textContent = '1,073,742 km'; el.querySelector('#race-n').textContent = '30'; el.querySelector('#lin-b').style.width = '0.000003%'; el.querySelector('#exp-b').style.width = '100%'; }
-    else if (n === 0) this.reset(el);
+    else if (n === 0) { this.stop(); this.reset(el); }
   },
 });
 
@@ -1726,7 +1751,7 @@ add({ act: 1, steps: 3,
     D.metrDash.forEach(([n, d, m], i) => { const x = xs(yr(d)), y = ys(m), st = yr(d) < 2024 ? 0 : 1;
       s += `<g ${st ? 'data-s="1"' : ''}><circle class="pop" cx="${x}" cy="${y}" r="5" style="fill:var(--accent);--d:${st ? .2 + (i - 4)*.07 : .8 + i*.1}s"/>${label.has(n) ? `<text class="pop halo" x="${x - 10}" y="${y - 12}" text-anchor="end" style="--d:${st ? .5 + (i - 4)*.07 : 1 + i*.1}s;font-size:13px;fill:var(--ink2)">${n}</text>` : ''}</g>`; });
     D.metrQ4.forEach(([n, d, m], i) => { const x = xs(yr(d)), y = ys(m), big = n === 'GPT-6 Astra';
-      s += `<g data-s="2"><rect class="pop ${big ? 'dotglow' : ''}" x="${x - 5.5}" y="${y - 5.5}" width="11" height="11" transform="rotate(45 ${x} ${y})" style="fill:var(--accent2);--d:${.3 + i*.12}s"/>${label.has(n) ? `<text class="pop halo" x="${x + 14}" y="${y + 5}" style="--d:${.5 + i*.12}s;font-size:13.5px;fill:var(--accent2)">${n}${big ? ' · 40 hours' : ''}</text>` : ''}</g>`; });
+      s += `<g data-s="2"><g class="pop" style="--d:${.3 + i*.12}s"><rect class="${big ? 'dotglow' : ''}" x="${x - 5.5}" y="${y - 5.5}" width="11" height="11" transform="rotate(45 ${x} ${y})" style="fill:var(--accent2)"/></g>${label.has(n) ? `<text class="pop halo" x="${x + 14}" y="${y + 5}" style="--d:${.5 + i*.12}s;font-size:13.5px;fill:var(--accent2)">${n}${big ? ' · 40 hours' : ''}</text>` : ''}</g>`; });
     const T = D.metrTrend, ta = yr(T.from[0]), tb = yr(T.to[0]);
     s += `<g data-s="2"><path class="draw lineglow" pathLength="1" d="M${xs(ta)} ${ys(T.from[1])} L${xs(tb)} ${ys(T.to[1])}" style="stroke:var(--accent);stroke-width:2.5;fill:none;--d:1.4s"/></g>`;
     s += `<g data-s="3" class="pop" style="--d:.1s"><path id="ext" d="" style="stroke:var(--accent2);stroke-width:2.2;stroke-dasharray:7 7;fill:none"/><circle id="ext-m" r="6" style="fill:none;stroke:var(--accent2);stroke-width:2"/><circle id="ext-y" r="6" style="fill:none;stroke:var(--accent2);stroke-width:2"/></g>`;
@@ -1884,7 +1909,7 @@ add({ act: 2, steps: 2, quietSteps: true,
       s += `<g class="pop" style="--d:${1 + i*.25}s"><circle cx="${x}" cy="${y}" r="9" style="fill:#000;stroke:var(--accent2);stroke-width:2.5"/>
         <text x="${tx}" y="${ty + (Math.sin(r) < -.5 ? -6 : Math.sin(r) > .5 ? 22 : 6)}" text-anchor="${anchor}" class="halo" style="font-family:var(--sans);font-size:23px;font-weight:550;fill:var(--ink);letter-spacing:-.01em">${t}</text></g>`;
       const a2 = (a + 45)*Math.PI/180; const ax = cx + Math.cos(a2)*Rx, ay = cy + Math.sin(a2)*Ry;
-      s += `<g class="pop" style="--d:${1.2 + i*.25}s" transform="translate(${ax} ${ay}) rotate(${a + 45 + 90})"><path d="M-9 -7 L5 0 L-9 7" style="fill:none;stroke:var(--accent2);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round"/></g>`;
+      s += `<g class="pop" style="--d:${1.2 + i*.25}s"><g transform="translate(${ax} ${ay}) rotate(${a + 45 + 90})"><path d="M-9 -7 L5 0 L-9 7" style="fill:none;stroke:var(--accent2);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round"/></g></g>`;
     });
     el.querySelector('.loop-svg').innerHTML = s + '</svg>';
   },
@@ -1912,9 +1937,10 @@ add({ act: 2, steps: 3,
     { f: 'minds', o: { cols: 40, rows: 25, sp: .26, blob: .085 }, m: { stagger: 1.2 }, set: { eye: [0, 0, 16], shiftX: .32, shiftY: -.1, bright: .9, bloom: 1.15, flicker: .3, noise: .05 } },
     { f: 'lattice', o: { cols: 400, rows: 250, w: 30, h: 19, rotX: -1.5708 }, m: { stagger: 1.6, sweep: 1, sweepDir: [1/15, 0, 0] }, set: { eye: [0, 3.4, 11], at: [0, -1.2, -3], shiftX: 0, shiftY: -.62, bright: .6, bloom: 1.05, flicker: .45, noise: .02, orbit: 0 } },
   ][n],
-  onStep(n, el){ const v = [1, 10, 1000, 100000][n]; const l = ['one mind', 'ten — a research team', 'a thousand — a large university department', 'a hundred thousand — at 30× human speed, the work of three million researchers'][n];
-    const c = el.querySelector('#copies'); const from = +(c.dataset.v || 1); c.dataset.v = v; fx.count(c, v, { from, dur: 1400, fmt: x => fx.commas(Math.round(x)) }); el.querySelector('#copies-l').textContent = l; },
-  enter(el){ const c = el.querySelector('#copies'); c.dataset.v = 1; c.textContent = '1'; el.querySelector('#copies-l').textContent = 'one mind'; },
+  onStep(n, el, c){ const v = [1, 10, 1000, 100000][n]; const l = ['one mind', 'ten — a research team', 'a thousand — a large university department', 'a hundred thousand — at 30× human speed, the work of three million researchers'][n];
+    const e = el.querySelector('#copies'); if (this.cnt) this.cnt(); const from = +e.textContent.replace(/,/g, '') || 1;
+    this.cnt = c.own(fx.count(e, v, { from, dur: 1400, fmt: x => fx.commas(Math.round(x)) })); el.querySelector('#copies-l').textContent = l; },
+  enter(el){ if (this.cnt) this.cnt(); this.cnt = null; el.querySelector('#copies').textContent = '1'; el.querySelector('#copies-l').textContent = 'one mind'; },
 });
 
 add({ act: 2, steps: 1,
@@ -2041,9 +2067,10 @@ add({ act: 3, steps: 1,
     <div class="label r" data-d=".8">Generation <span id="gen-n" class="mono">0</span> · self-replicating factories</div>
     <div class="copies mono num hl r" data-d=".9" id="gen-v" style="font-size:110px">1</div>
   </div>`,
-  scene: { f: 'cells', o: { level: 0, w: 7.6, h: 7.6 }, m: { stagger: .3 }, set: { eye: [0, 0, 16], shiftX: .47, shiftY: 0, bright: .5, bloom: 1.1, k: 4, damp: 3, noise: .06, orbit: 0 } },
-  enter(el, c){ let L = 0; el.querySelector('#gen-n').textContent = '0'; el.querySelector('#gen-v').textContent = '1';
-    const tick = () => { L++; c.morph('cells', { level: L, w: 7.6, h: 7.6 }, { stagger: .25 }); el.querySelector('#gen-n').textContent = L; el.querySelector('#gen-v').textContent = fx.commas(Math.pow(2, L)); Sound.tick(500 + L*90, .03);
+  scene(){ return { f: 'cells', o: { level: this.L || 0, w: 7.6, h: 7.6 }, m: { stagger: .3 }, set: { eye: [0, 0, 16], shiftX: .47, shiftY: 0, bright: .5, bloom: 1.1, k: 4, damp: 3, noise: .06, orbit: 0 } }; },
+  leave(){ this.L = 0; },
+  enter(el, c){ let L = this.L = 0; el.querySelector('#gen-n').textContent = '0'; el.querySelector('#gen-v').textContent = '1';
+    const tick = () => { L = ++this.L; c.morph('cells', { level: L, w: 7.6, h: 7.6 }, { stagger: .25 }); el.querySelector('#gen-n').textContent = L; el.querySelector('#gen-v').textContent = fx.commas(Math.pow(2, L)); Sound.tick(500 + L*90, .03);
       if (L < 12) c.after(L < 6 ? 1300 : 1000, tick); };
     c.after(1600, tick); },
 });
@@ -2192,7 +2219,10 @@ add({ act: 4, steps: 1,
     <div class="r" data-s="1"><b class="mono hl2" id="meta-h">—</b><span class="label">from request to delivery</span></div>
   </div>`,
   scene: { f: 'minds', o: { blob: 1.5 }, m: { stagger: 1.2 }, set: { eye: [0, 0, 16], shiftX: .74, shiftY: .02, bright: .6, bloom: 1.2, breath: .05, orbit: .06, flicker: .2 } },
-  enter(el){ if (window.Universe && Universe.N) el.querySelector('#meta-n').textContent = fx.commas(Universe.N); },
+  enter(el){ this.count(el); },
+  onStep(n, el){ this.count(el); },
+  count(el){ const n = el.querySelector('#meta-n'), ok = window.Universe && Universe.ok;
+    n.parentElement.style.display = ok ? '' : 'none'; if (ok) n.textContent = fx.commas(Universe.active); },
   init(el){ const M = window.META || {}; if (M.loc) el.querySelector('#meta-loc').textContent = fx.commas(M.loc); if (M.hours) el.querySelector('#meta-h').textContent = M.hours; },
 });
 
@@ -2217,7 +2247,7 @@ add({ act: 4, label: 'Coda', steps: 3, quietSteps: true,
     { f: 'star', o: { offset: [0, 3.1, 0] }, pal: 'white', m: { stagger: .1 }, set: { bright: .8, bloom: 1.5, eye: [0, 0, 22], orbit: 0, k: 2.5, damp: 2.4 } },
   ][n],
   init(el){ el.querySelector('#again').addEventListener('click', e => { e.stopPropagation(); Deck.go(0); }); },
-  onStep(n, el, c, fwd){ if (n === 2) Sound.level(.45, 2); if (n === 3 && fwd) { c.U.flash(.9, 1.2, [.85, .9, 1]); c.U.impulse(18, [0, 3.1, 0]); Sound.level(1, 1); Sound.boom(); Sound.chime(587.33, .06); } },
+  onStep(n, el, c, fwd){ Sound.level(n === 2 ? .45 : 1, n === 2 ? 2 : 1); if (n === 3 && fwd) { c.U.flash(.9, 1.2, [.85, .9, 1]); c.U.impulse(18, [0, 3.1, 0]); Sound.boom(); Sound.chime(587.33, .06); } },
   leave(){ Sound.level(1, 1); },
 });
 
@@ -2305,11 +2335,14 @@ SL.forEach((s, i) => {
 });
 
 // ------------------------------------------------------------------ scenes
-let formKey = '', palName = '';
+let formKey = '', formSwirl = 0, palName = '';
 function morphTo(f, o = {}, m = {}){
-  const key = f + JSON.stringify(o);
-  if (key === formKey && !m.force) return;
-  formKey = key;
+  const key = f + JSON.stringify(o), swirl = m.swirl || 0;
+  if (key === formKey && !m.force) {
+    if (swirl !== formSwirl && Universe.ok) { formSwirl = swirl; Universe.setSwirl(swirl, m.swirlDiff); }
+    return;
+  }
+  formKey = key; formSwirl = swirl;
   if (Universe.ok) Universe.setTarget(Formations.make(f, Universe.N, o), m);
 }
 function sceneFor(s, n){
@@ -2331,19 +2364,20 @@ function applyScene(s, n, instant){
 function applySteps(s, n){
   s.el.querySelectorAll('[data-s]').forEach(e => e.classList.toggle('on', +e.dataset.s <= n));
   s.el.querySelectorAll('[data-x]').forEach(e => e.classList.toggle('x', +e.dataset.x <= n));
+  s.el.querySelectorAll('[data-ui]').forEach(e => { e.inert = !!e.closest('[data-s]:not(.on), [data-x].x'); });
 }
 function go(i, toStep = 0){
   i = Math.max(0, Math.min(SL.length - 1, i));
   if (i === cur) { setStep(toStep); return; }
   const prev = SL[cur], dir = i > cur ? 1 : -1;
   if (prev) {
-    const pe = prev.el; pe.classList.remove('active'); pe.classList.add('out');
+    const pe = prev.el; pe.classList.remove('active'); pe.classList.add('out'); pe.inert = true;
     ctxFor(prev).clear(); if (prev.leave) prev.leave(pe, ctxFor(prev));
     clearTimeout(pe._t); pe._t = setTimeout(() => pe.classList.remove('out', 'live'), 750);
   }
   cur = i; step = Math.max(0, Math.min(toStep, SL[i].steps));
   const s = SL[i], el = s.el;
-  clearTimeout(el._t); el.classList.remove('out');
+  clearTimeout(el._t); el.classList.remove('out'); el.inert = false;
   applySteps(s, step);
   el.classList.add('live'); void el.offsetWidth; el.classList.add('active');
   body.dataset.act = s.act;
@@ -2351,7 +2385,7 @@ function go(i, toStep = 0){
   if (window.Sound) { Sound.setAct(s.act); if (!s.quietIn) Sound.whoosh(.7 + .3*Math.random(), 1.2); }
   const c = ctxFor(s);
   if (s.enter) s.enter(el, c, dir);
-  if (step && s.onStep) s.onStep(step, el, c, true);
+  if (step && s.onStep) s.onStep(step, el, c, dir > 0);
   hud();
   if (!SHOT) history.replaceState(null, '', '#' + (i + 1));
 }
@@ -2390,9 +2424,16 @@ function cue(show){
 
 // ------------------------------------------------------------------ input
 function interactive(t){ return t.closest && t.closest('[data-ui], button, a, input, #hud-nav, #hud-tools, #intro, #help'); }
+/** a focused native control that handles this key itself (sliders take arrows/Home/End; buttons take Space/Enter) */
+function ownsKey(t, k){
+  if (!t || !t.matches) return false;
+  if (t.matches('input, select, textarea, [contenteditable]')) return true;
+  return t.matches('button, a[href]') && (k === ' ' || k === 'Enter');
+}
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   lastInput = performance.now();
+  if (ownsKey(e.target, e.key)) return;
   if (!started) { if (['Enter', ' ', 'ArrowRight'].includes(e.key)) { e.preventDefault(); begin(); } return; }
   const k = e.key;
   if ($('#help').classList.contains('show') && k !== '?' && k !== 'h') { $('#help').classList.remove('show'); if (k === 'Escape') return; }
@@ -2404,7 +2445,11 @@ addEventListener('keydown', e => {
   else if (k === 'b' || k === 'B' || k === '.') $('#blackout').classList.toggle('on');
   else if (k === '?' || k === 'h' || k === 'H') $('#help').classList.toggle('show');
 });
+// a control clicked or dragged with the pointer gives focus back, so → / Space keep driving the deck
+// (keyboard users who Tab to a control keep its native keys)
+addEventListener('pointerup', () => setTimeout(() => { const a = document.activeElement; if (a && a !== body && a.matches('button, input')) a.blur(); }), true);
 addEventListener('click', e => {
+  if ($('#help').classList.contains('show') && e.target.closest && e.target.closest('#help')) { $('#help').classList.remove('show'); return; }
   if (!started || interactive(e.target)) return;
   if ($('#help').classList.contains('show')) { $('#help').classList.remove('show'); return; }
   if (e.clientX < innerWidth*.12) prev(); else next();
@@ -2447,7 +2492,8 @@ function begin(){
   if (!SHOT) cue(false);
 }
 
-const glOk = window.Universe && Universe.init($('#gl'));
+let glOk = false;
+try { glOk = !!(window.Universe && Universe.init($('#gl'))); } catch (e) { console.warn('WebGL unavailable:', e); }
 if (!glOk) body.classList.add('nogl');
 else {
   // the intro sits over the dust field

@@ -33,6 +33,7 @@ add({ act: 0, label: 'Prologue · 1965', quietIn: true, steps: 3,
     ? { f: 'text', o: { text: '1965', font: 'italic 400 420px "Instrument Serif"', px: 420, width: 15, heat: .5, heatJitter: .5, halo: .2, depth: .6 }, m: { stagger: 2.5 }, set: { bright: .8, eye: [0, 0, 15], nebula: .2, orbit: 0, noise: .35 } }
     : { f: 'dust', m: { stagger: 1.5, tang: 1 }, set: { bright: .55, eye: [0, 0, 16], nebula: .25, tang: .6 } },
   init(el){ this.parts = ['.qa', '.qb', '.qc'].map(q => el.querySelector(q)); this.parts.forEach(p => fx.prepType(p)); },
+  enter(){ this.parts.forEach(p => { if (p._t) p._t.cancel(); fx.prepType(p).forEach(ch => ch.classList.remove('on')); }); },
   onStep(n, el, c, fwd){
     this.parts.forEach((p, i) => {
       const k = i + 1; if (p._t) p._t.cancel();
@@ -83,15 +84,16 @@ add({ act: 1, steps: 2,
   </div>
   <div class="abs r" data-s="2" style="left:140px;top:860px;width:1180px"><p class="lede" style="color:var(--ink)">Every instinct you have about the future was trained on the left column. <span class="hl">Everything in this briefing lives in the right one.</span></p></div>`,
   scene: { f: 'curve', o: { grid: false }, set: { bright: .34, eye: [0, -1, 24], shiftX: .42, shiftY: -.5, nebula: .3 } },
-  enter(el){ this.racing = false; this.reset(el); },
-  leave(){ this.racing = false; },
+  enter(el){ this.stop(); this.reset(el); },
+  leave(){ this.stop(); },
+  stop(){ this.racing = false; this.run = (this.run || 0) + 1; }, // any scheduled tick from an older run becomes a no-op
   reset(el){ el.querySelector('#lin-v').textContent = '0 m'; el.querySelector('#exp-v').textContent = '0 m'; el.querySelector('#race-n').textContent = '0';
     el.querySelector('#lin-b').style.width = '0%'; el.querySelector('#exp-b').style.width = '0%'; this.k = 0; },
   onStep(n, el, c, fwd){
     if (n === 1 && fwd) {
-      this.reset(el); let k = 0;
+      this.stop(); this.reset(el); let k = 0; const run = this.run;
       const fmt = m => m < 1000 ? fx.commas(m) + ' m' : fx.commas(Math.round(m/1000)) + ' km';
-      const tick = () => { k++; const lin = k, exp = Math.pow(2, k - 1)*1; // first step 1 m, then doubling
+      const tick = () => { if (this.run !== run) return; k++; const lin = k, exp = Math.pow(2, k - 1)*1; // first step 1 m, then doubling
         const expTot = Math.pow(2, k) - 1; // total distance after k doubling steps
         el.querySelector('#lin-v').textContent = fmt(lin); el.querySelector('#exp-v').textContent = fmt(expTot); el.querySelector('#race-n').textContent = k;
         const mx = Math.max(lin, expTot); el.querySelector('#lin-b').style.width = (lin/mx*100) + '%'; el.querySelector('#exp-b').style.width = (expTot/mx*100) + '%';
@@ -99,7 +101,7 @@ add({ act: 1, steps: 2,
         if (k < 30) c.after(Math.max(70, 260 - k*7), tick); else this.racing = false; };
       this.racing = true; c.after(300, tick);
     } else if (n >= 1 && !this.racing) { el.querySelector('#lin-v').textContent = '30 m'; el.querySelector('#exp-v').textContent = '1,073,742 km'; el.querySelector('#race-n').textContent = '30'; el.querySelector('#lin-b').style.width = '0.000003%'; el.querySelector('#exp-b').style.width = '100%'; }
-    else if (n === 0) this.reset(el);
+    else if (n === 0) { this.stop(); this.reset(el); }
   },
 });
 
@@ -263,7 +265,7 @@ add({ act: 1, steps: 3,
     D.metrDash.forEach(([n, d, m], i) => { const x = xs(yr(d)), y = ys(m), st = yr(d) < 2024 ? 0 : 1;
       s += `<g ${st ? 'data-s="1"' : ''}><circle class="pop" cx="${x}" cy="${y}" r="5" style="fill:var(--accent);--d:${st ? .2 + (i - 4)*.07 : .8 + i*.1}s"/>${label.has(n) ? `<text class="pop halo" x="${x - 10}" y="${y - 12}" text-anchor="end" style="--d:${st ? .5 + (i - 4)*.07 : 1 + i*.1}s;font-size:13px;fill:var(--ink2)">${n}</text>` : ''}</g>`; });
     D.metrQ4.forEach(([n, d, m], i) => { const x = xs(yr(d)), y = ys(m), big = n === 'GPT-6 Astra';
-      s += `<g data-s="2"><rect class="pop ${big ? 'dotglow' : ''}" x="${x - 5.5}" y="${y - 5.5}" width="11" height="11" transform="rotate(45 ${x} ${y})" style="fill:var(--accent2);--d:${.3 + i*.12}s"/>${label.has(n) ? `<text class="pop halo" x="${x + 14}" y="${y + 5}" style="--d:${.5 + i*.12}s;font-size:13.5px;fill:var(--accent2)">${n}${big ? ' · 40 hours' : ''}</text>` : ''}</g>`; });
+      s += `<g data-s="2"><g class="pop" style="--d:${.3 + i*.12}s"><rect class="${big ? 'dotglow' : ''}" x="${x - 5.5}" y="${y - 5.5}" width="11" height="11" transform="rotate(45 ${x} ${y})" style="fill:var(--accent2)"/></g>${label.has(n) ? `<text class="pop halo" x="${x + 14}" y="${y + 5}" style="--d:${.5 + i*.12}s;font-size:13.5px;fill:var(--accent2)">${n}${big ? ' · 40 hours' : ''}</text>` : ''}</g>`; });
     const T = D.metrTrend, ta = yr(T.from[0]), tb = yr(T.to[0]);
     s += `<g data-s="2"><path class="draw lineglow" pathLength="1" d="M${xs(ta)} ${ys(T.from[1])} L${xs(tb)} ${ys(T.to[1])}" style="stroke:var(--accent);stroke-width:2.5;fill:none;--d:1.4s"/></g>`;
     s += `<g data-s="3" class="pop" style="--d:.1s"><path id="ext" d="" style="stroke:var(--accent2);stroke-width:2.2;stroke-dasharray:7 7;fill:none"/><circle id="ext-m" r="6" style="fill:none;stroke:var(--accent2);stroke-width:2"/><circle id="ext-y" r="6" style="fill:none;stroke:var(--accent2);stroke-width:2"/></g>`;
@@ -421,7 +423,7 @@ add({ act: 2, steps: 2, quietSteps: true,
       s += `<g class="pop" style="--d:${1 + i*.25}s"><circle cx="${x}" cy="${y}" r="9" style="fill:#000;stroke:var(--accent2);stroke-width:2.5"/>
         <text x="${tx}" y="${ty + (Math.sin(r) < -.5 ? -6 : Math.sin(r) > .5 ? 22 : 6)}" text-anchor="${anchor}" class="halo" style="font-family:var(--sans);font-size:23px;font-weight:550;fill:var(--ink);letter-spacing:-.01em">${t}</text></g>`;
       const a2 = (a + 45)*Math.PI/180; const ax = cx + Math.cos(a2)*Rx, ay = cy + Math.sin(a2)*Ry;
-      s += `<g class="pop" style="--d:${1.2 + i*.25}s" transform="translate(${ax} ${ay}) rotate(${a + 45 + 90})"><path d="M-9 -7 L5 0 L-9 7" style="fill:none;stroke:var(--accent2);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round"/></g>`;
+      s += `<g class="pop" style="--d:${1.2 + i*.25}s"><g transform="translate(${ax} ${ay}) rotate(${a + 45 + 90})"><path d="M-9 -7 L5 0 L-9 7" style="fill:none;stroke:var(--accent2);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round"/></g></g>`;
     });
     el.querySelector('.loop-svg').innerHTML = s + '</svg>';
   },
@@ -449,9 +451,10 @@ add({ act: 2, steps: 3,
     { f: 'minds', o: { cols: 40, rows: 25, sp: .26, blob: .085 }, m: { stagger: 1.2 }, set: { eye: [0, 0, 16], shiftX: .32, shiftY: -.1, bright: .9, bloom: 1.15, flicker: .3, noise: .05 } },
     { f: 'lattice', o: { cols: 400, rows: 250, w: 30, h: 19, rotX: -1.5708 }, m: { stagger: 1.6, sweep: 1, sweepDir: [1/15, 0, 0] }, set: { eye: [0, 3.4, 11], at: [0, -1.2, -3], shiftX: 0, shiftY: -.62, bright: .6, bloom: 1.05, flicker: .45, noise: .02, orbit: 0 } },
   ][n],
-  onStep(n, el){ const v = [1, 10, 1000, 100000][n]; const l = ['one mind', 'ten — a research team', 'a thousand — a large university department', 'a hundred thousand — at 30× human speed, the work of three million researchers'][n];
-    const c = el.querySelector('#copies'); const from = +(c.dataset.v || 1); c.dataset.v = v; fx.count(c, v, { from, dur: 1400, fmt: x => fx.commas(Math.round(x)) }); el.querySelector('#copies-l').textContent = l; },
-  enter(el){ const c = el.querySelector('#copies'); c.dataset.v = 1; c.textContent = '1'; el.querySelector('#copies-l').textContent = 'one mind'; },
+  onStep(n, el, c){ const v = [1, 10, 1000, 100000][n]; const l = ['one mind', 'ten — a research team', 'a thousand — a large university department', 'a hundred thousand — at 30× human speed, the work of three million researchers'][n];
+    const e = el.querySelector('#copies'); if (this.cnt) this.cnt(); const from = +e.textContent.replace(/,/g, '') || 1;
+    this.cnt = c.own(fx.count(e, v, { from, dur: 1400, fmt: x => fx.commas(Math.round(x)) })); el.querySelector('#copies-l').textContent = l; },
+  enter(el){ if (this.cnt) this.cnt(); this.cnt = null; el.querySelector('#copies').textContent = '1'; el.querySelector('#copies-l').textContent = 'one mind'; },
 });
 
 add({ act: 2, steps: 1,
@@ -578,9 +581,10 @@ add({ act: 3, steps: 1,
     <div class="label r" data-d=".8">Generation <span id="gen-n" class="mono">0</span> · self-replicating factories</div>
     <div class="copies mono num hl r" data-d=".9" id="gen-v" style="font-size:110px">1</div>
   </div>`,
-  scene: { f: 'cells', o: { level: 0, w: 7.6, h: 7.6 }, m: { stagger: .3 }, set: { eye: [0, 0, 16], shiftX: .47, shiftY: 0, bright: .5, bloom: 1.1, k: 4, damp: 3, noise: .06, orbit: 0 } },
-  enter(el, c){ let L = 0; el.querySelector('#gen-n').textContent = '0'; el.querySelector('#gen-v').textContent = '1';
-    const tick = () => { L++; c.morph('cells', { level: L, w: 7.6, h: 7.6 }, { stagger: .25 }); el.querySelector('#gen-n').textContent = L; el.querySelector('#gen-v').textContent = fx.commas(Math.pow(2, L)); Sound.tick(500 + L*90, .03);
+  scene(){ return { f: 'cells', o: { level: this.L || 0, w: 7.6, h: 7.6 }, m: { stagger: .3 }, set: { eye: [0, 0, 16], shiftX: .47, shiftY: 0, bright: .5, bloom: 1.1, k: 4, damp: 3, noise: .06, orbit: 0 } }; },
+  leave(){ this.L = 0; },
+  enter(el, c){ let L = this.L = 0; el.querySelector('#gen-n').textContent = '0'; el.querySelector('#gen-v').textContent = '1';
+    const tick = () => { L = ++this.L; c.morph('cells', { level: L, w: 7.6, h: 7.6 }, { stagger: .25 }); el.querySelector('#gen-n').textContent = L; el.querySelector('#gen-v').textContent = fx.commas(Math.pow(2, L)); Sound.tick(500 + L*90, .03);
       if (L < 12) c.after(L < 6 ? 1300 : 1000, tick); };
     c.after(1600, tick); },
 });
@@ -729,7 +733,10 @@ add({ act: 4, steps: 1,
     <div class="r" data-s="1"><b class="mono hl2" id="meta-h">—</b><span class="label">from request to delivery</span></div>
   </div>`,
   scene: { f: 'minds', o: { blob: 1.5 }, m: { stagger: 1.2 }, set: { eye: [0, 0, 16], shiftX: .74, shiftY: .02, bright: .6, bloom: 1.2, breath: .05, orbit: .06, flicker: .2 } },
-  enter(el){ if (window.Universe && Universe.N) el.querySelector('#meta-n').textContent = fx.commas(Universe.N); },
+  enter(el){ this.count(el); },
+  onStep(n, el){ this.count(el); },
+  count(el){ const n = el.querySelector('#meta-n'), ok = window.Universe && Universe.ok;
+    n.parentElement.style.display = ok ? '' : 'none'; if (ok) n.textContent = fx.commas(Universe.active); },
   init(el){ const M = window.META || {}; if (M.loc) el.querySelector('#meta-loc').textContent = fx.commas(M.loc); if (M.hours) el.querySelector('#meta-h').textContent = M.hours; },
 });
 
@@ -754,7 +761,7 @@ add({ act: 4, label: 'Coda', steps: 3, quietSteps: true,
     { f: 'star', o: { offset: [0, 3.1, 0] }, pal: 'white', m: { stagger: .1 }, set: { bright: .8, bloom: 1.5, eye: [0, 0, 22], orbit: 0, k: 2.5, damp: 2.4 } },
   ][n],
   init(el){ el.querySelector('#again').addEventListener('click', e => { e.stopPropagation(); Deck.go(0); }); },
-  onStep(n, el, c, fwd){ if (n === 2) Sound.level(.45, 2); if (n === 3 && fwd) { c.U.flash(.9, 1.2, [.85, .9, 1]); c.U.impulse(18, [0, 3.1, 0]); Sound.level(1, 1); Sound.boom(); Sound.chime(587.33, .06); } },
+  onStep(n, el, c, fwd){ Sound.level(n === 2 ? .45 : 1, n === 2 ? 2 : 1); if (n === 3 && fwd) { c.U.flash(.9, 1.2, [.85, .9, 1]); c.U.impulse(18, [0, 3.1, 0]); Sound.boom(); Sound.chime(587.33, .06); } },
   leave(){ Sound.level(1, 1); },
 });
 

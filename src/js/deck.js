@@ -52,11 +52,14 @@ SL.forEach((s, i) => {
 });
 
 // ------------------------------------------------------------------ scenes
-let formKey = '', palName = '';
+let formKey = '', formSwirl = 0, palName = '';
 function morphTo(f, o = {}, m = {}){
-  const key = f + JSON.stringify(o);
-  if (key === formKey && !m.force) return;
-  formKey = key;
+  const key = f + JSON.stringify(o), swirl = m.swirl || 0;
+  if (key === formKey && !m.force) {
+    if (swirl !== formSwirl && Universe.ok) { formSwirl = swirl; Universe.setSwirl(swirl, m.swirlDiff); }
+    return;
+  }
+  formKey = key; formSwirl = swirl;
   if (Universe.ok) Universe.setTarget(Formations.make(f, Universe.N, o), m);
 }
 function sceneFor(s, n){
@@ -78,19 +81,20 @@ function applyScene(s, n, instant){
 function applySteps(s, n){
   s.el.querySelectorAll('[data-s]').forEach(e => e.classList.toggle('on', +e.dataset.s <= n));
   s.el.querySelectorAll('[data-x]').forEach(e => e.classList.toggle('x', +e.dataset.x <= n));
+  s.el.querySelectorAll('[data-ui]').forEach(e => { e.inert = !!e.closest('[data-s]:not(.on), [data-x].x'); });
 }
 function go(i, toStep = 0){
   i = Math.max(0, Math.min(SL.length - 1, i));
   if (i === cur) { setStep(toStep); return; }
   const prev = SL[cur], dir = i > cur ? 1 : -1;
   if (prev) {
-    const pe = prev.el; pe.classList.remove('active'); pe.classList.add('out');
+    const pe = prev.el; pe.classList.remove('active'); pe.classList.add('out'); pe.inert = true;
     ctxFor(prev).clear(); if (prev.leave) prev.leave(pe, ctxFor(prev));
     clearTimeout(pe._t); pe._t = setTimeout(() => pe.classList.remove('out', 'live'), 750);
   }
   cur = i; step = Math.max(0, Math.min(toStep, SL[i].steps));
   const s = SL[i], el = s.el;
-  clearTimeout(el._t); el.classList.remove('out');
+  clearTimeout(el._t); el.classList.remove('out'); el.inert = false;
   applySteps(s, step);
   el.classList.add('live'); void el.offsetWidth; el.classList.add('active');
   body.dataset.act = s.act;
@@ -98,7 +102,7 @@ function go(i, toStep = 0){
   if (window.Sound) { Sound.setAct(s.act); if (!s.quietIn) Sound.whoosh(.7 + .3*Math.random(), 1.2); }
   const c = ctxFor(s);
   if (s.enter) s.enter(el, c, dir);
-  if (step && s.onStep) s.onStep(step, el, c, true);
+  if (step && s.onStep) s.onStep(step, el, c, dir > 0);
   hud();
   if (!SHOT) history.replaceState(null, '', '#' + (i + 1));
 }
@@ -137,9 +141,16 @@ function cue(show){
 
 // ------------------------------------------------------------------ input
 function interactive(t){ return t.closest && t.closest('[data-ui], button, a, input, #hud-nav, #hud-tools, #intro, #help'); }
+/** a focused native control that handles this key itself (sliders take arrows/Home/End; buttons take Space/Enter) */
+function ownsKey(t, k){
+  if (!t || !t.matches) return false;
+  if (t.matches('input, select, textarea, [contenteditable]')) return true;
+  return t.matches('button, a[href]') && (k === ' ' || k === 'Enter');
+}
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   lastInput = performance.now();
+  if (ownsKey(e.target, e.key)) return;
   if (!started) { if (['Enter', ' ', 'ArrowRight'].includes(e.key)) { e.preventDefault(); begin(); } return; }
   const k = e.key;
   if ($('#help').classList.contains('show') && k !== '?' && k !== 'h') { $('#help').classList.remove('show'); if (k === 'Escape') return; }
@@ -151,7 +162,11 @@ addEventListener('keydown', e => {
   else if (k === 'b' || k === 'B' || k === '.') $('#blackout').classList.toggle('on');
   else if (k === '?' || k === 'h' || k === 'H') $('#help').classList.toggle('show');
 });
+// a control clicked or dragged with the pointer gives focus back, so → / Space keep driving the deck
+// (keyboard users who Tab to a control keep its native keys)
+addEventListener('pointerup', () => setTimeout(() => { const a = document.activeElement; if (a && a !== body && a.matches('button, input')) a.blur(); }), true);
 addEventListener('click', e => {
+  if ($('#help').classList.contains('show') && e.target.closest && e.target.closest('#help')) { $('#help').classList.remove('show'); return; }
   if (!started || interactive(e.target)) return;
   if ($('#help').classList.contains('show')) { $('#help').classList.remove('show'); return; }
   if (e.clientX < innerWidth*.12) prev(); else next();
@@ -194,7 +209,8 @@ function begin(){
   if (!SHOT) cue(false);
 }
 
-const glOk = window.Universe && Universe.init($('#gl'));
+let glOk = false;
+try { glOk = !!(window.Universe && Universe.init($('#gl'))); } catch (e) { console.warn('WebGL unavailable:', e); }
 if (!glOk) body.classList.add('nogl');
 else {
   // the intro sits over the dust field
