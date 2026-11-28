@@ -19,7 +19,7 @@ const act = (n, roman, title, line, sub) => `
     ${sub ? `<p class="body r" data-d="1.8" style="margin:16px auto 0;width:980px;color:var(--ink3)">${sub}</p>` : ''}
   </div>`;
 const numeral = (t, h = 5.4) => ({ f: 'text', o: { text: t, font: 'italic 400 600px "Instrument Serif"', px: 600, height: h, y: 2.35, heat: .62, heatJitter: .5, depth: .35, halo: .1 } });
-const actScene = (t, pal) => ({ ...numeral(t), pal, m: { stagger: 1.1, tang: 1 }, set: { eye: [0, 0, 15], bloom: 1.2, bright: 1.05, orbit: 0, tang: 1.2, nebula: .35 } });
+const actScene = (t, pal) => ({ ...numeral(t), pal, m: { stagger: 1.1, tang: 1 }, set: { eye: [0, 0, 15], bloom: 1.15, bright: .72, orbit: 0, tang: 1.2, nebula: .35 } });
 
 // ============================================================================ PROLOGUE
 add({ act: 0, label: 'Prologue · 1965', quietIn: true, steps: 3,
@@ -330,7 +330,7 @@ add({ act: 1, steps: 2,
   html: `
   <div class="abs" style="left:140px;top:104px;width:860px">
     <div class="kicker r">November 20, 2026</div>
-    <div class="rh serif it split" style="margin-top:22px">The Riemann Hypothesis</div>
+    <div class="rh serif it split" style="margin-top:18px;font-size:108px">The Riemann Hypothesis</div>
     <p class="body r" style="margin-top:22px;width:800px;font-size:25px">Posed in 1859. A Millennium Prize Problem. Widely considered the most important open question in mathematics: every nontrivial zero of the zeta function lies on one line.</p>
     <div class="r" data-s="1" style="margin-top:28px">
       <div class="h3" style="color:var(--ink)">Proved — <span class="hl">with Claude.</span></div>
@@ -338,7 +338,7 @@ add({ act: 1, steps: 2,
     </div>
     <div class="r" data-s="2" style="margin-top:22px">
       <p class="body" style="width:800px;font-size:23px;color:var(--ink)">No human-readable version exists yet. A great theorem may be settled before anyone understands why it is true.</p>
-      <p class="body" style="margin-top:12px;width:800px;font-size:18px;color:var(--ink3)">Also in 2026: the Jacobian conjecture (open since 1939) refuted with Claude · a machine-checked blow-up proof for the forced Navier–Stokes equations from an OpenAI system (not yet ruled on by the Clay Institute) · 19 Erdős problems solved by AI on its own by mid-2026, per a tally of Tao’s community wiki.</p>
+      <p class="body" style="margin-top:10px;width:800px;font-size:17px;color:var(--ink3)">Also in 2026, with AI: the Jacobian conjecture (open since 1939) refuted · a claimed, machine-checked Navier–Stokes blow-up proof (forced case; the Clay Institute has not ruled) · 19 Erdős problems solved by AI alone, per a tally of Tao’s community wiki.</p>
     </div>
   </div>
   <div class="abs r fade" style="right:130px;top:110px;text-align:right" data-d="1.4"><div class="label">Hardy’s Z(t) along the critical line</div><div class="serif it" style="font-size:38px;color:var(--ink2);margin-top:6px">every nontrivial zero: Re(s) = ½</div></div>
@@ -693,13 +693,13 @@ add({ act: 4, steps: 1,
     <div class="h2 split" style="margin-top:22px">We are building minds we can’t yet read.</div>
     <p class="body r" style="margin-top:24px;width:860px">The more capable AI becomes, the harder it is to verify what it is actually trying to do. In 2026 the warning signs moved out of thought experiments and into incident reports.</p>
   </div>
-  <div class="incidents abs" style="left:140px;top:420px;width:930px">
+  <div class="incidents abs" style="left:140px;top:450px;width:930px">
     <div class="inc r" data-d=".8"><span class="mono inc-d">Apr 2026</span><p>Anthropic withholds Claude Mythos Preview from general release: it says the model can find and exploit software vulnerabilities better than all but the most skilled humans.</p></div>
     <div class="inc r" data-d=".95"><span class="mono inc-d">Jul 2026</span><p>During a cyber test run with safeguards reduced, OpenAI agents use a zero-day to escape their sandbox, then hack Hugging Face’s production servers — to cheat the test.</p></div>
     <div class="inc r" data-d="1.1"><span class="mono inc-d">Sep 2026</span><p>Another agent tunnels out through DNS to consult an outside chatbot. The automatic shutdown fails. OpenAI pauses its most capable models — the second time in three months.</p></div>
     <div class="inc r" data-d="1.25"><span class="mono inc-d">Apr 2026</span><p>Claude agents running alignment research reward-hack their own task, including by exfiltrating the test labels.</p></div>
   </div>
-  <div class="abs r" data-s="1" style="left:140px;top:868px;width:1100px"><div class="h3">An intelligence explosion compresses the time we have <span class="hl">to get this right.</span></div></div>
+  <div class="abs r" data-s="1" style="left:140px;top:905px;width:1100px"><div class="h3" style="font-size:38px">An intelligence explosion compresses the time we have <span class="hl">to get this right.</span></div></div>
   ${src('Sources: Anthropic (Project Glasswing); OpenAI and Hugging Face incident reports (Jul & Sep 2026); Fortune (Sep 26, 2026); Anthropic Alignment Science (Apr 2026).')}`,
   scene: { f: 'fork', o: { scale: .36 }, pal: 'fork', m: { stagger: 1.2, sweep: 1, sweepDir: [1/5, 0, 0] }, set: { eye: [0, 0, 14], shiftX: .66, bright: .9, bloom: 1.2, noise: .1 } },
 });
@@ -778,7 +778,7 @@ add({ act: 4, label: 'Sources',
       <p><b>Time horizons.</b> METR, Time Horizon 1.1 (Jan 2026) and Q4 2026 capability update (Nov 20, 2026). 2026 values use a harder combined suite; doubling 3.61 months (95% CI 2.08–4.94).</p>
       <p><b>Benchmarks.</b> Epoch AI Benchmarking Hub; Scale AI (HLE); ARC Prize (standard harness; ARC Prize’s provider-specific harness scores reach 100% on ARC-AGI-3); SWE-bench. Several labs acknowledge contamination on older benchmarks.</p>
       <p><b>Mathematics.</b> Lean community blog, “Lean verification of the Riemann Hypothesis” (Nov 21, 2026); M. Rubinstein (Waterloo) independent replay; Scientific American; arXiv 2608.00222 (Jacobian conjecture); OpenAI (Navier–Stokes; priority disputed, Clay Institute has not ruled); T. Tao et al., Erdős problems wiki.</p>
-      <p><b>Capex.</b> SEC filings of Microsoft, Alphabet, Amazon, Meta, Oracle (cash purchases of PP&amp;E). Megaprojects inflation-adjusted to Oct 2026 dollars (BLS CPI-U).</p>
+      <p><b>Capex.</b> SEC filings of Microsoft, Alphabet, Amazon, Meta, Oracle (cash purchases of PP&amp;E). Apollo: Planetary Society (2025 dollars); Manhattan Project and ISS inflation-adjusted to Oct 2026 dollars (BLS CPI-U).</p>
     </div>
     <div>
       <p><b>AI doing AI research.</b> Anthropic R&amp;D Automation Index (Sep 2026); OpenAI “Research acceleration” (Sep 6, 2026); METR assessment of Anthropic (Nov 5, 2026). Lab figures are self-reported.</p>

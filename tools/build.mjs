@@ -27,4 +27,7 @@ html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, f, i) => {
 mkdirSync(DIST, { recursive: true });
 const out = join(DIST, 'intelligence-explosion.html');
 writeFileSync(out, html);
+// GitHub Pages serves docs/ as the site root
+mkdirSync(join(root, 'docs'), { recursive: true });
+writeFileSync(join(root, 'docs', 'index.html'), html);
 console.log(`built ${out} — ${(html.length/1024).toFixed(0)} KB, ${loc} lines of hand-written source${hours ? ', ' + hours : ''}`);

@@ -256,9 +256,9 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 .card-n { font-size: 40px; line-height: 1.1; margin: 10px 0 10px; letter-spacing: -.02em; }
 .card p { font-size: 17.5px; line-height: 1.42; color: var(--ink2); margin: 0; }
 
-.inc { display: grid; grid-template-columns: 150px 1fr; gap: 20px; padding: 18px 0; border-top: 1px solid var(--ink5); }
+.inc { display: grid; grid-template-columns: 150px 1fr; gap: 20px; padding: 14px 0; border-top: 1px solid var(--ink5); }
 .inc-d { font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); padding-top: 4px; }
-.inc p { font-size: 22px; line-height: 1.42; color: var(--ink2); margin: 0; }
+.inc p { font-size: 20.5px; line-height: 1.4; color: var(--ink2); margin: 0; }
 
 .qs { display: grid; grid-template-columns: repeat(3, 560px); justify-content: center; gap: 80px; }
 .q { text-align: center; }
